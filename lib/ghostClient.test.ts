@@ -127,4 +127,23 @@ describe('createGhostClient', () => {
     await expect(client.getPostsBySlugs(['bad[slug]'])).rejects.toThrow(GhostApiError)
     expect(global.fetch).not.toHaveBeenCalled()
   })
+  it('fetchにタイムアウトのsignalを渡す', async () => {
+    mockFetchOnce({ ok: true, json: { posts: [] } })
+    const client = createGhostClient({ url: 'https://example.com', contentApiKey: 'key123' })
+
+    await client.getPostsBySlugs(['a'])
+
+    const options = (global.fetch as any).mock.calls[0][1]
+    expect(options.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('fetch自体が失敗したらGhostApiErrorに包む(タイムアウト含む)', async () => {
+    global.fetch = vi.fn(async () => {
+      throw new Error('The operation was aborted due to timeout')
+    }) as unknown as typeof fetch
+    const client = createGhostClient({ url: 'https://example.com', contentApiKey: 'key123' })
+
+    await expect(client.getPostsBySlugs(['a'])).rejects.toThrow(GhostApiError)
+    await expect(client.getPostsBySlugs(['a'])).rejects.toThrow(/timeout/)
+  })
 })

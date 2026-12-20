@@ -8,7 +8,8 @@ import { useStorage } from '#imports'
  *   - コロン区切り: "nitro:routes:drop:2026-08.json"
  *   - スラッシュ区切り: "nitro:routes/drop/2026-08.json"
  *
- * 本番デプロイ後、/api/debug/cache-keys で実際の形式を確認すること。
+ * purge が実キャッシュに届くかは未検証。確実なのは ISR 60秒の自動更新だけなので、
+ * Webhook は補助と位置づけること。
  */
 
 /**

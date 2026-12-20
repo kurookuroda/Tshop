@@ -1,6 +1,6 @@
-import { readFile, readdir } from 'node:fs/promises'
 import { validateDrop, DropValidationError } from './validateDrop'
 import { loadProducts } from './getProduct'
+import { bundledShopData, type ShopData } from './shopData'
 import type {
   DropSchema,
   DropItem,
@@ -15,25 +15,53 @@ export interface GhostClient {
   getPostsBySlugs(slugs: string[]): Promise<GhostPost[]>
 }
 
-export async function loadDropFile(
-  dropsDir: string,
-  dropId: string
-): Promise<DropSchema> {
-  const raw = await readFile(`${dropsDir}/${dropId}.json`, 'utf-8')
-  const parsed = JSON.parse(raw)
-  return validateDrop(parsed, dropId)
+/** 指定 id のドロップが無い(404 にする) */
+export class DropNotFoundError extends Error {}
+
+/**
+ * ドロップ1件を検証して返す。データはビルド時に取り込んだものを使う
+ * （lib/shopData.ts）。テストでは data を差し替えられる。
+ */
+export function loadDrop(
+  dropId: string,
+  data: ShopData = bundledShopData
+): DropSchema {
+  if (!(dropId in data.drops)) {
+    throw new DropNotFoundError(`Drop "${dropId}" not found`)
+  }
+  return validateDrop(data.drops[dropId], dropId)
 }
 
 /** 全ドロップの一覧。publishedAt の新しい順(最新が先頭) */
-export async function listDrops(dropsDir: string): Promise<DropMeta[]> {
-  const files = await readdir(dropsDir)
-  const metas: DropMeta[] = []
-  for (const file of files.filter((f) => f.endsWith('.json'))) {
-    const id = file.slice(0, -'.json'.length)
-    const drop = await loadDropFile(dropsDir, id)
-    metas.push({ id: drop.id, title: drop.title, publishedAt: drop.publishedAt })
-  }
+export function listDrops(data: ShopData = bundledShopData): DropMeta[] {
+  const metas: DropMeta[] = Object.keys(data.drops).map((id) => {
+    const drop = loadDrop(id, data)
+    return { id: drop.id, title: drop.title, publishedAt: drop.publishedAt }
+  })
   return metas.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+}
+
+/** 指定slugの記事を含むドロップIDの一覧(Webhookのキャッシュ破棄対象の特定用) */
+export function findDropsContainingSlug(
+  targetSlug: string,
+  data: ShopData = bundledShopData
+): string[] {
+  const matched: string[] = []
+  for (const id of Object.keys(data.drops)) {
+    let drop: DropSchema
+    try {
+      drop = loadDrop(id, data)
+    } catch {
+      // 壊れたドロップは対象特定から外す。呼び出し側は
+      // 「見つからない」として全キャッシュ破棄に倒れる
+      continue
+    }
+    const found = Object.values(drop.pages).some((items) =>
+      items.some((item) => item.type === 'article' && item.article === targetSlug)
+    )
+    if (found) matched.push(drop.id)
+  }
+  return matched
 }
 
 function collectArticleSlugs(drop: DropSchema): string[] {
@@ -84,17 +112,27 @@ function mergeItem(
 }
 
 export async function getDrop(
-  dropsDir: string,
-  productsPath: string,
   dropId: string,
-  ghost: GhostClient
+  ghost: GhostClient,
+  data: ShopData = bundledShopData
 ): Promise<MergedDrop> {
-  const drop = await loadDropFile(dropsDir, dropId)
-  const products = await loadProducts(productsPath)
+  const drop = loadDrop(dropId, data)
+  const products = loadProducts(data.products)
   const productMap = new Map(products.map((p) => [p.id, p]))
 
   const slugs = collectArticleSlugs(drop)
-  const posts = await ghost.getPostsBySlugs(slugs)
+  // 読み物は飾り。Ghost 未設定・障害・タイムアウトのときは
+  // 記事だけ省いて、商品と紙面は表示する(売り場全体を落とさない)
+  let posts: GhostPost[] = []
+  try {
+    posts = await ghost.getPostsBySlugs(slugs)
+  } catch (err) {
+    console.warn(
+      `[WARN] Drop ${drop.id}: failed to fetch articles from Ghost, rendering without them: ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    )
+  }
   const postMap = new Map(posts.map((p) => [p.slug, p]))
 
   const mergedPages: MergedDrop['pages'] = {}
@@ -120,12 +158,10 @@ export async function getDrop(
 
 /** 最新ドロップ(publishedAt が最も新しいもの)をマージ済みで返す。無ければ null */
 export async function getLatestDrop(
-  dropsDir: string,
-  productsPath: string,
-  ghost: GhostClient
+  ghost: GhostClient,
+  data: ShopData = bundledShopData
 ): Promise<MergedDrop | null> {
-  const metas = await listDrops(dropsDir)
+  const metas = listDrops(data)
   if (metas.length === 0) return null
-  return getDrop(dropsDir, productsPath, metas[0].id, ghost)
+  return getDrop(metas[0].id, ghost, data)
 }
-

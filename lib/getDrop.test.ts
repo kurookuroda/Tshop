@@ -1,14 +1,15 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { getDrop, loadDropFile, listDrops, getLatestDrop, type GhostClient } from './getDrop'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import {
+  getDrop,
+  loadDrop,
+  listDrops,
+  getLatestDrop,
+  DropNotFoundError,
+  type GhostClient
+} from './getDrop'
 import { DropValidationError } from './validateDrop'
+import type { ShopData } from './shopData'
 import type { GhostPost } from '../types/drop'
-
-let dir: string
-let dropsDir: string
-let productsPath: string
 
 const sampleProducts = [
   {
@@ -23,20 +24,16 @@ const sampleProducts = [
   }
 ]
 
-beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'drops-test-'))
-  dropsDir = join(dir, 'drops')
-  await mkdir(dropsDir)
-  productsPath = join(dir, 'products.json')
-  await writeFile(productsPath, JSON.stringify(sampleProducts), 'utf-8')
-})
+// テストごとにまっさらなデータを用意する(ファイルシステムは使わない)
+let data: ShopData
 
-afterEach(async () => {
-  await rm(dir, { recursive: true, force: true })
-})
+function resetData() {
+  data = { drops: {}, products: sampleProducts }
+}
+beforeEach(resetData)
 
-async function writeDrop(id: string, content: unknown) {
-  await writeFile(join(dropsDir, `${id}.json`), JSON.stringify(content), 'utf-8')
+function writeDrop(id: string, content: unknown) {
+  data.drops[id] = content
 }
 
 function makeGhostPost(slug: string): GhostPost {
@@ -50,7 +47,7 @@ function makeGhostPost(slug: string): GhostPost {
 
 describe('getDrop', () => {
   it('正常に記事をマージできる', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -63,7 +60,7 @@ describe('getDrop', () => {
       getPostsBySlugs: vi.fn(async (slugs) => slugs.map(makeGhostPost))
     }
 
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
 
     expect(result.pages['1']).toHaveLength(1)
     expect(result.pages['1'][0]).toEqual({
@@ -74,7 +71,7 @@ describe('getDrop', () => {
   })
 
   it('複数記事を取得できる', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -90,13 +87,13 @@ describe('getDrop', () => {
       getPostsBySlugs: vi.fn(async (slugs) => slugs.map(makeGhostPost))
     }
 
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
     expect(result.pages['1']).toHaveLength(2)
     expect(result.pages['1'].map((i) => i.article?.slug)).toEqual(['post-a', 'post-b'])
   })
 
   it('同じ記事が複数ページにあっても1回だけGhostへ問い合わせる', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -109,14 +106,14 @@ describe('getDrop', () => {
     const getPostsBySlugs = vi.fn(async (slugs: string[]) => slugs.map(makeGhostPost))
     const ghost: GhostClient = { getPostsBySlugs }
 
-    await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    await getDrop('2026-08', ghost, data)
 
     expect(getPostsBySlugs).toHaveBeenCalledTimes(1)
     expect(getPostsBySlugs).toHaveBeenCalledWith(['interview'])
   })
 
   it('Ghostに存在しない記事はスキップされる', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -136,7 +133,7 @@ describe('getDrop', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
 
     expect(result.pages['1']).toHaveLength(1)
     expect(result.pages['1'][0].article?.slug).toBe('ok-post')
@@ -145,7 +142,7 @@ describe('getDrop', () => {
   })
 
   it('欠損記事についてconsole.warnが呼ばれる', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -160,7 +157,7 @@ describe('getDrop', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    await getDrop('2026-08', ghost, data)
 
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('article "deleted-post" not found in Ghost')
@@ -171,7 +168,7 @@ describe('getDrop', () => {
   })
 
   it('ad/indexはGhost APIへ問い合わせない', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -186,7 +183,7 @@ describe('getDrop', () => {
     const getPostsBySlugs = vi.fn(async () => [])
     const ghost: GhostClient = { getPostsBySlugs }
 
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
 
     // slugが一つもないので空配列で呼ばれる(記事系が0件なため)
     expect(getPostsBySlugs).toHaveBeenCalledWith([])
@@ -197,7 +194,7 @@ describe('getDrop', () => {
   })
 
   it('articleとad/indexが混在していても、Ghostへはarticleのslugだけ渡す', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -214,7 +211,7 @@ describe('getDrop', () => {
     const getPostsBySlugs = vi.fn(async (slugs: string[]) => slugs.map(makeGhostPost))
     const ghost: GhostClient = { getPostsBySlugs }
 
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
 
     expect(getPostsBySlugs).toHaveBeenCalledTimes(1)
     expect(getPostsBySlugs).toHaveBeenCalledWith(['article-a', 'article-c'])
@@ -227,7 +224,7 @@ describe('getDrop', () => {
   })
 
   it('空Dropでも動く', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -238,12 +235,12 @@ describe('getDrop', () => {
       getPostsBySlugs: vi.fn(async () => [])
     }
 
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
     expect(result.pages).toEqual({})
   })
 
   it('GhostClientが空配列を返しても動く(全記事欠損)', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -257,14 +254,14 @@ describe('getDrop', () => {
     }
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
 
     expect(result.pages['1']).toEqual([])
     warn.mockRestore()
   })
 
-  it('loadDropFileのValidationErrorがそのまま伝播する', async () => {
-    await writeDrop('2026-08', {
+  it('loadDropのValidationErrorがそのまま伝播する', async () => {
+    writeDrop('2026-08', {
       id: '2026-09', // わざとファイル名と不一致
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -273,12 +270,12 @@ describe('getDrop', () => {
 
     const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
 
-    await expect(getDrop(dropsDir, productsPath, '2026-08', ghost)).rejects.toThrow(DropValidationError)
-    await expect(getDrop(dropsDir, productsPath, '2026-08', ghost)).rejects.toThrow(/Drop ID mismatch/)
+    await expect(getDrop('2026-08', ghost, data)).rejects.toThrow(DropValidationError)
+    await expect(getDrop('2026-08', ghost, data)).rejects.toThrow(/Drop ID mismatch/)
   })
 
   it('順序が維持される: GhostのAPI返却順に依存しない', async () => {
-    await writeDrop('2026-08', {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
@@ -298,7 +295,7 @@ describe('getDrop', () => {
       ])
     }
 
-    const result = await getDrop(dropsDir, productsPath, '2026-08', ghost)
+    const result = await getDrop('2026-08', ghost, data)
 
     expect(result.pages['1'].map((i) => i.article?.slug)).toEqual([
       'article-a',
@@ -307,31 +304,29 @@ describe('getDrop', () => {
   })
 })
 
-describe('loadDropFile', () => {
-  it('正常なJSONを読み込める', async () => {
-    await writeDrop('2026-08', {
+describe('loadDrop', () => {
+  it('正常なデータを読み込める', async () => {
+    writeDrop('2026-08', {
       id: '2026-08',
       title: 'サンプルドロップ',
       publishedAt: '2026-08-27',
       pages: {}
     })
-    const drop = await loadDropFile(dropsDir, '2026-08')
+    const drop = loadDrop('2026-08', data)
     expect(drop.id).toBe('2026-08')
   })
 })
 
-describe('loadDropFile: ファイル未存在', () => {
-  it('存在しないdropIdを渡すとENOENTエラーになる', async () => {
+describe('loadDrop: ドロップ未存在', () => {
+  it('存在しないdropIdを渡すとDropNotFoundErrorになる', async () => {
     const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
 
-    await expect(getDrop(dropsDir, productsPath, 'nonexistent-drop', ghost)).rejects.toMatchObject({
-      code: 'ENOENT'
-    })
+    await expect(getDrop('nonexistent-drop', ghost, data)).rejects.toThrow(DropNotFoundError)
   })
 
-  it('DropValidationErrorとENOENTを区別できる', async () => {
+  it('DropValidationErrorとDropNotFoundErrorを区別できる', async () => {
     // 壊れたJSON(idファイル名不一致)のケース
-    await writeDrop('broken', {
+    writeDrop('broken', {
       id: 'wrong-id',
       title: 'x',
       publishedAt: '2026-08-01',
@@ -339,17 +334,15 @@ describe('loadDropFile: ファイル未存在', () => {
     })
     const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
 
-    // ファイルは存在するのでENOENTにはならず、Validationエラーになる
-    await expect(getDrop(dropsDir, productsPath, 'broken', ghost)).rejects.not.toMatchObject({
-      code: 'ENOENT'
-    })
-    await expect(getDrop(dropsDir, productsPath, 'broken', ghost)).rejects.toThrow(DropValidationError)
+    // データは存在するのでDropNotFoundErrorにはならず、Validationエラーになる
+    await expect(getDrop('broken', ghost, data)).rejects.not.toThrow(DropNotFoundError)
+    await expect(getDrop('broken', ghost, data)).rejects.toThrow(DropValidationError)
   })
 })
 
 describe('getDrop: 商品マージ', () => {
   it('product アイテムに商品データが解決される', async () => {
-    await writeDrop('vol-01', {
+    writeDrop('vol-01', {
       id: 'vol-01',
       title: 'Vol.1',
       publishedAt: '2026-12-21',
@@ -363,7 +356,7 @@ describe('getDrop: 商品マージ', () => {
     const ghost: GhostClient = {
       getPostsBySlugs: vi.fn(async (slugs) => slugs.map(makeGhostPost))
     }
-    const result = await getDrop(dropsDir, productsPath, 'vol-01', ghost)
+    const result = await getDrop('vol-01', ghost, data)
     expect(result.pages['1'][0]).toEqual({
       type: 'product',
       layout: 'lead',
@@ -373,17 +366,17 @@ describe('getDrop: 商品マージ', () => {
   })
 
   it('存在しない商品を参照すると DropValidationError', async () => {
-    await writeDrop('vol-01', {
+    writeDrop('vol-01', {
       id: 'vol-01',
       title: 'Vol.1',
       publishedAt: '2026-12-21',
       pages: { '1': [{ type: 'product', product: 'no-such-tee', layout: 'lead' }] }
     })
     const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
-    await expect(getDrop(dropsDir, productsPath, 'vol-01', ghost)).rejects.toThrow(
+    await expect(getDrop('vol-01', ghost, data)).rejects.toThrow(
       DropValidationError
     )
-    await expect(getDrop(dropsDir, productsPath, 'vol-01', ghost)).rejects.toThrow(
+    await expect(getDrop('vol-01', ghost, data)).rejects.toThrow(
       /not found in products\.json/
     )
   })
@@ -391,20 +384,71 @@ describe('getDrop: 商品マージ', () => {
 
 describe('listDrops / getLatestDrop', () => {
   it('publishedAt の新しい順に並び、最新が先頭になる', async () => {
-    await writeDrop('vol-01', {
+    writeDrop('vol-01', {
       id: 'vol-01', title: 'Vol.1', publishedAt: '2026-01-01', pages: {}
     })
-    await writeDrop('2026-winter', {
+    writeDrop('2026-winter', {
       id: '2026-winter', title: '冬', publishedAt: '2026-12-01', pages: {}
     })
-    await writeDrop('vol-02', {
+    writeDrop('vol-02', {
       id: 'vol-02', title: 'Vol.2', publishedAt: '2026-06-01', pages: {}
     })
-    const metas = await listDrops(dropsDir)
+    const metas = listDrops(data)
     expect(metas.map((m) => m.id)).toEqual(['2026-winter', 'vol-02', 'vol-01'])
 
     const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
-    const latest = await getLatestDrop(dropsDir, productsPath, ghost)
+    const latest = await getLatestDrop(ghost, data)
     expect(latest?.id).toBe('2026-winter')
+  })
+})
+
+describe('getDrop: Ghost障害時の縮退', () => {
+  it('Ghost取得が失敗しても商品と紙面は表示され、記事だけ省かれる', async () => {
+    writeDrop('vol-01', {
+      id: 'vol-01',
+      title: 'Vol.1',
+      publishedAt: '2026-12-21',
+      pages: {
+        '1': [
+          { type: 'product', product: 'sample-tee', layout: 'lead' },
+          { type: 'article', article: 'hello-ghost', layout: 'column' },
+          { type: 'index' }
+        ]
+      }
+    })
+    const ghost: GhostClient = {
+      getPostsBySlugs: vi.fn(async () => {
+        throw new Error('Ghost is not configured')
+      })
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const result = await getDrop('vol-01', ghost, data)
+    expect(result.pages['1'].map((i) => i.type)).toEqual(['product', 'index'])
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('failed to fetch articles from Ghost')
+    )
+    warn.mockRestore()
+  })
+})
+
+describe('ビルド時取り込みデータ(既定値)', () => {
+  it('data/drops の実データが一覧に出る', () => {
+    const metas = listDrops()
+    expect(metas.map((m) => m.id)).toContain('vol-01')
+  })
+
+  it('最新ドロップを既定データで取得できる(Ghost失敗でも落ちない)', async () => {
+    const ghost: GhostClient = {
+      getPostsBySlugs: vi.fn(async () => {
+        throw new Error('down')
+      })
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const latest = await getLatestDrop(ghost)
+    expect(latest?.id).toBe('vol-01')
+    const types = Object.values(latest?.pages ?? {}).flat().map((i) => i.type)
+    expect(types).toContain('product')
+    expect(types).not.toContain('article')
+    warn.mockRestore()
   })
 })

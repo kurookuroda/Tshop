@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises'
 import type { Product, StockLabel } from '../types/drop'
+import { bundledShopData } from './shopData'
 
 export class ProductValidationError extends Error {}
 
@@ -109,16 +109,51 @@ function isHttpsUrl(value: string): boolean {
   }
 }
 
-export async function loadProducts(productsPath: string): Promise<Product[]> {
-  const raw = await readFile(productsPath, 'utf-8')
-  return validateProducts(JSON.parse(raw))
+export interface LoadProductsOptions {
+  /**
+   * 本番として扱うか。省略時は NODE_ENV が development / test 以外なら本番扱い。
+   * 本番では、サンプルの REPLACE_ME リンクが残っていたらエラーにする
+   * （差し替え忘れのまま購入ボタンが死んだリンクで公開される事故の防止）。
+   */
+  production?: boolean
 }
 
-export async function getProduct(
-  productsPath: string,
-  productId: string
-): Promise<Product> {
-  const products = await loadProducts(productsPath)
+/**
+ * 商品データを検証して返す。引数を省略すると、ビルド時に取り込んだ
+ * data/products.json を使う。
+ */
+export function loadProducts(
+  raw: unknown = bundledShopData.products,
+  options: LoadProductsOptions = {}
+): Product[] {
+  const products = validateProducts(raw)
+  // prerender 中は NODE_ENV が production にならない(未設定)ため、
+  // 「development / test 以外は本番扱い」にしてビルド時点でも止める。
+  // 開発サーバーは development、vitest は test なのでサンプルで動く
+  const production =
+    options.production ??
+    (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test')
+  if (production) {
+    for (const product of products) {
+      for (const size of product.sizes) {
+        if (size.paymentLink?.includes('REPLACE_ME')) {
+          throw new ProductValidationError(
+            `Product "${product.id}" size "${size.size}": paymentLink still contains REPLACE_ME. ` +
+              'Set a real Stripe Payment Link before deploying to production.'
+          )
+        }
+      }
+    }
+  }
+  return products
+}
+
+export function getProduct(
+  productId: string,
+  raw: unknown = bundledShopData.products,
+  options: LoadProductsOptions = {}
+): Product {
+  const products = loadProducts(raw, options)
   const product = products.find((p) => p.id === productId)
   if (!product) {
     throw new ProductNotFoundError(`Product "${productId}" not found`)

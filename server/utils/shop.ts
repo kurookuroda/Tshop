@@ -1,9 +1,6 @@
-import { createGhostClient } from '../../lib/ghostClient'
+import { createGhostClient, GhostApiError } from '../../lib/ghostClient'
 import { createMockGhostClient } from '../../lib/mockGhostClient'
 import type { GhostClient } from '../../lib/getDrop'
-
-export const DROPS_DIR = './data/drops'
-export const PRODUCTS_PATH = './data/products.json'
 
 // MOCK_GHOST=true の場合、実際のGhost APIには問い合わせず
 // 合成データを返すモッククライアントを使う。
@@ -17,12 +14,29 @@ export const useMockGhost = process.env.MOCK_GHOST === 'true'
 let ghost: GhostClient | undefined
 export function getGhost(): GhostClient {
   if (!ghost) {
-    ghost = useMockGhost
-      ? createMockGhostClient()
-      : createGhostClient({
-          url: useRuntimeConfig().ghostUrl,
-          contentApiKey: useRuntimeConfig().ghostContentApiKey
+    if (useMockGhost) {
+      ghost = createMockGhostClient()
+    } else {
+      const config = useRuntimeConfig()
+      if (!config.ghostUrl || !config.ghostContentApiKey) {
+        // 未設定のまま fetch して分かりにくい例外にするのではなく、
+        // 理由の分かるエラーを投げるクライアントにする。
+        // ドロップ／トップはこの例外を受けて記事だけ省いて表示し、
+        // 記事ページは正直にエラーになる。
+        ghost = {
+          async getPostsBySlugs(): Promise<never> {
+            throw new GhostApiError(
+              'Ghost is not configured (GHOST_URL / GHOST_CONTENT_API_KEY)'
+            )
+          }
+        }
+      } else {
+        ghost = createGhostClient({
+          url: config.ghostUrl,
+          contentApiKey: config.ghostContentApiKey
         })
+      }
+    }
   }
   return ghost
 }

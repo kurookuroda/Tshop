@@ -1,6 +1,7 @@
 import { defineEventHandler, readRawBody, createError, getHeader } from 'h3'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { invalidateDropCache, invalidateAllDropCache } from '../../utils/cache'
+import { findDropsContainingSlug } from '../../../lib/getDrop'
 import { useRuntimeConfig } from '#imports'
 
 /**
@@ -36,6 +37,15 @@ export default defineEventHandler(async (event) => {
   }
 
   // --- 2. シグネチャ検証 ---
+  if (!secret && process.env.NODE_ENV === 'production') {
+    // 本番でシークレット未設定のまま無認証で受け付けると、
+    // 誰でもキャッシュ破棄を起こせてしまう。設定エラーとして閉じる
+    console.error('[ERROR] GHOST_WEBHOOK_SECRET is not set in production')
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'Webhook secret is not configured'
+    })
+  }
   if (secret) {
     const signatureHeader = getHeader(event, 'x-ghost-signature') ?? ''
     if (!verifyGhostSignature(rawBody, signatureHeader, secret)) {
@@ -78,8 +88,7 @@ export default defineEventHandler(async (event) => {
   console.log(`[Webhook] ${eventName} slug=${slug}`)
 
   // --- 5. 該当するドロップを特定してキャッシュ無効化 ---
-  const dropsDir = './data/drops'
-  const dropIds = await findDropsContainingSlug(dropsDir, slug)
+  const dropIds = findDropsContainingSlug(slug)
 
   if (dropIds.length > 0) {
     console.log(`[Webhook] Invalidating cache for drops: ${dropIds.join(', ')}`)
@@ -163,40 +172,4 @@ export function verifyGhostSignature(
 
   if (a.length !== b.length) return false
   return timingSafeEqual(a, b)
-}
-
-/**
- * 全ての drops/*.json をスキャンして、指定slugを含む号IDを返す
- */
-async function findDropsContainingSlug(
-  dropsDir: string,
-  targetSlug: string
-): Promise<string[]> {
-  const { readdir, readFile } = await import('node:fs/promises')
-  const { join } = await import('node:path')
-
-  try {
-    const files = await readdir(dropsDir)
-    const jsonFiles = files.filter((f) => f.endsWith('.json'))
-
-    const matched: string[] = []
-    for (const file of jsonFiles) {
-      const raw = await readFile(join(dropsDir, file), 'utf-8')
-      const drop = JSON.parse(raw) as {
-        id: string
-        pages: Record<string, Array<{ type: string; article?: string }>>
-      }
-
-      const found = Object.values(drop.pages).some((items) =>
-        items.some((item) => item.type === 'article' && item.article === targetSlug)
-      )
-
-      if (found) {
-        matched.push(drop.id)
-      }
-    }
-    return matched
-  } catch {
-    return []
-  }
 }

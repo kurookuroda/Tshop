@@ -149,9 +149,9 @@ describe('POST /api/webhook/ghost', () => {
     }
   })
 
-  // 注意: findDropsContainingSlug は実際の ./data/drops をファイルシステムから
-  // 読む実装のため、このテストのslugが data/drops/*.json 内の実データと
-  // 衝突すると期待値が変わってしまう。「該当する号が見つからない」ケースを
+  // 注意: findDropsContainingSlug はビルド時に取り込んだ data/drops の
+  // 実データを見るため、このテストのslugが実データと衝突すると
+  // 期待値が変わってしまう。「該当するドロップが見つからない」ケースを
   // 検証する目的なので、実データに存在しないことが明らかなslugを使う。
   it('形式Aのペイロードでキャッシュ無効化を実行する(該当号なし)', async () => {
     mockGetKeys.mockResolvedValue([])
@@ -288,5 +288,40 @@ describe('POST /api/webhook/ghost', () => {
     const result = await webhookHandler(event)
 
     expect(result).toEqual({ success: true, invalidatedDrops: ['vol-01'] })
+  })
+  it('本番でsecret未設定なら500で閉じる(fail closed)', async () => {
+    const originalNodeEnv = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      const event = createMockEvent({
+        event: 'post.published',
+        post: { slug: 'hello-ghost', status: 'published' }
+      })
+      await expect(webhookHandler(event)).rejects.toMatchObject({
+        statusCode: 500,
+        statusMessage: 'Webhook secret is not configured'
+      })
+    } finally {
+      process.env.NODE_ENV = originalNodeEnv
+    }
+  })
+
+  it('本番でもsecretが設定されていれば通常通り検証する', async () => {
+    const originalNodeEnv = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      runtimeConfigValue = {
+        ghostWebhookSecret: 'correct-secret',
+        ghostUrl: 'https://ghost.example.com',
+        ghostContentApiKey: 'test-key'
+      }
+      const event = createMockEvent(
+        { event: 'post.published', post: { slug: 'a', status: 'published' } },
+        { 'x-ghost-signature': 'wrong-signature' }
+      )
+      await expect(webhookHandler(event)).rejects.toMatchObject({ statusCode: 401 })
+    } finally {
+      process.env.NODE_ENV = originalNodeEnv
+    }
   })
 })

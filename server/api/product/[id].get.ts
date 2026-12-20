@@ -4,7 +4,6 @@ import {
   ProductNotFoundError,
   ProductValidationError
 } from '../../../lib/getProduct'
-import { PRODUCTS_PATH } from '../../utils/shop'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id') ?? ''
@@ -14,7 +13,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    return await getProduct(PRODUCTS_PATH, id)
+    return getProduct(id)
   } catch (err) {
     if (err instanceof ProductNotFoundError) {
       throw createError({ statusCode: 404, statusMessage: `Product "${id}" not found` })

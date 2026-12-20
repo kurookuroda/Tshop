@@ -1,9 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { describe, it, expect } from 'vitest'
 import {
   validateProducts,
+  loadProducts,
   getProduct,
   formatPrice,
   ProductValidationError,
@@ -97,33 +95,40 @@ describe('validateProducts: 異常系', () => {
 })
 
 describe('getProduct / formatPrice', () => {
-  let dir: string
-  let productsPath: string
-
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'products-test-'))
-    productsPath = join(dir, 'products.json')
-    await writeFile(productsPath, JSON.stringify(baseValid), 'utf-8')
-  })
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true })
-  })
-
-  it('id で商品を取得できる', async () => {
-    const product = await getProduct(productsPath, 'sample-tee')
+  it('id で商品を取得できる', () => {
+    const product = getProduct('sample-tee', baseValid)
     expect(product.name).toBe('サンプルTシャツ')
     expect(product.price).toBe(4500)
   })
 
-  it('無い id は ProductNotFoundError', async () => {
-    await expect(getProduct(productsPath, 'no-such-tee')).rejects.toThrow(
-      ProductNotFoundError
-    )
+  it('無い id は ProductNotFoundError', () => {
+    expect(() => getProduct('no-such-tee', baseValid)).toThrow(ProductNotFoundError)
   })
 
   it('円表示に整形する', () => {
     expect(formatPrice(4500)).toBe('¥4,500')
     expect(formatPrice(12000)).toBe('¥12,000')
+  })
+})
+
+describe('loadProducts: REPLACE_ME ガード', () => {
+  it('開発時(productionでない)はサンプルの REPLACE_ME を許す', () => {
+    expect(() => loadProducts(clone(), { production: false })).not.toThrow()
+  })
+
+  it('本番では REPLACE_ME が残っていると商品とサイズを名指ししてエラー', () => {
+    expect(() => loadProducts(clone(), { production: true })).toThrow(
+      ProductValidationError
+    )
+    expect(() => loadProducts(clone(), { production: true })).toThrow(
+      /Product "sample-tee" size "M".*REPLACE_ME/
+    )
+  })
+
+  it('本番でも実リンクなら通る', () => {
+    const products = clone()
+    products[0].sizes[0].paymentLink = 'https://buy.stripe.com/test_abc123'
+    products[0].sizes[1].paymentLink = 'https://buy.stripe.com/test_def456'
+    expect(() => loadProducts(products, { production: true })).not.toThrow()
   })
 })

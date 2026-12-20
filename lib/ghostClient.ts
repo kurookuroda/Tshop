@@ -4,7 +4,11 @@ import type { GhostPost } from '../types/drop'
 interface GhostClientConfig {
   url: string // 例: "https://your-ghost.example.com"
   contentApiKey: string
+  /** 問い合わせの時間制限(ミリ秒)。既定 5000。Ghost が応答しないときにぶら下がらないため */
+  timeoutMs?: number
 }
+
+export const GHOST_FETCH_TIMEOUT_MS = 5000
 
 interface GhostContentApiResponse {
   posts: Array<{
@@ -36,7 +40,16 @@ export function createGhostClient(config: GhostClientConfig): GhostClient {
       url.searchParams.set('include', 'authors,tags')
       url.searchParams.set('limit', 'all')
 
-      const res = await fetch(url.toString())
+      let res: Response
+      try {
+        res = await fetch(url.toString(), {
+          signal: AbortSignal.timeout(config.timeoutMs ?? GHOST_FETCH_TIMEOUT_MS)
+        })
+      } catch (err) {
+        throw new GhostApiError(
+          `Ghost Content API request failed: ${err instanceof Error ? err.message : String(err)}`
+        )
+      }
       if (!res.ok) {
         const body = await res.text().catch(() => '')
         throw new GhostApiError(
