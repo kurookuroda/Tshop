@@ -28,7 +28,10 @@ export default defineNuxtConfig({
     ghostContentApiKey: process.env.GHOST_CONTENT_API_KEY || '',
     ghostWebhookSecret: process.env.GHOST_WEBHOOK_SECRET || '',
     public: {
-      siteName: process.env.SITE_NAME || 'Tシャツ屋（仮）'
+      siteName: process.env.SITE_NAME || 'Tシャツ屋（仮）',
+      // モックアップ公開用。true のとき REPLACE_ME ガードを外し、
+      // 画面にモックアップ表示のバナーを出して購入ボタンを無効にする
+      mockup: process.env.MOCKUP === 'true'
     }
   },
   compatibilityDate: '2026-08-27'

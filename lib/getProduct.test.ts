@@ -125,6 +125,12 @@ describe('loadProducts: REPLACE_ME ガード', () => {
     )
   })
 
+  it('モックアップ時は本番扱いでも REPLACE_ME を許す', () => {
+    expect(() =>
+      loadProducts(clone(), { production: true, mockup: true })
+    ).not.toThrow()
+  })
+
   it('本番でも実リンクなら通る', () => {
     const products = clone()
     products[0].sizes[0].paymentLink = 'https://buy.stripe.com/test_abc123'

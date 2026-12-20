@@ -17,6 +17,7 @@ if (error.value) {
 }
 
 const siteName = useRuntimeConfig().public.siteName
+const mockup = useRuntimeConfig().public.mockup
 useHead(() => ({
   title: product.value ? `${product.value.name} | ${siteName}` : siteName
 }))
@@ -41,8 +42,16 @@ useHead(() => ({
               >
                 {{ size.stockLabel }}
               </span>
+              <button
+                v-if="mockup"
+                type="button"
+                class="buy-button disabled"
+                disabled
+              >
+                モックアップ
+              </button>
               <a
-                v-if="size.paymentLink"
+                v-else-if="size.paymentLink"
                 :href="size.paymentLink"
                 class="buy-button"
                 rel="noopener noreferrer"

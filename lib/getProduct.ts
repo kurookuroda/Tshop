@@ -116,6 +116,13 @@ export interface LoadProductsOptions {
    * （差し替え忘れのまま購入ボタンが死んだリンクで公開される事故の防止）。
    */
   production?: boolean
+  /**
+   * モックアップ表示として扱うか。省略時は環境変数 MOCKUP=true で有効。
+   * 有効なときは REPLACE_ME ガードを外す代わりに警告ログを出す
+   * （画面側でもモックアップ表示のバナーを出す）。
+   * 本販売を始めるときは MOCKUP を外すこと。ガードが戻る。
+   */
+  mockup?: boolean
 }
 
 /**
@@ -133,13 +140,22 @@ export function loadProducts(
   const production =
     options.production ??
     (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test')
+  const mockup = options.mockup ?? process.env.MOCKUP === 'true'
   if (production) {
     for (const product of products) {
       for (const size of product.sizes) {
         if (size.paymentLink?.includes('REPLACE_ME')) {
+          if (mockup) {
+            console.warn(
+              `[WARN] MOCKUP mode: Product "${product.id}" size "${size.size}" ` +
+                'still has a REPLACE_ME paymentLink. Purchases are disabled in the UI.'
+            )
+            continue
+          }
           throw new ProductValidationError(
             `Product "${product.id}" size "${size.size}": paymentLink still contains REPLACE_ME. ` +
-              'Set a real Stripe Payment Link before deploying to production.'
+              'Set a real Stripe Payment Link before deploying to production, ' +
+              'or set MOCKUP=true for a mockup deployment.'
           )
         }
       }
