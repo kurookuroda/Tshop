@@ -1,0 +1,49 @@
+[
+  {
+    "id": "sample-tee-01",
+    "image": "/images/sample-tee.svg",
+    "name": "サンプルTシャツ 01（見本）",
+    "price": 4500,
+    "sizes": [
+      {
+        "paymentLink": "https://buy.stripe.com/REPLACE_ME",
+        "size": "S",
+        "stockLabel": "在庫あり"
+      },
+      {
+        "paymentLink": "https://buy.stripe.com/REPLACE_ME",
+        "size": "M",
+        "stockLabel": "残りわずか"
+      },
+      {
+        "paymentLink": null,
+        "size": "L",
+        "stockLabel": "売り切れ"
+      }
+    ],
+    "storySlug": "hello-ghost"
+  },
+  {
+    "id": "sample-tee-02",
+    "image": "/images/sample-tee.svg",
+    "name": "サンプルTシャツ 02（見本）",
+    "price": 5200,
+    "sizes": [
+      {
+        "paymentLink": "https://buy.stripe.com/REPLACE_ME",
+        "size": "M",
+        "stockLabel": "在庫あり"
+      },
+      {
+        "paymentLink": "https://buy.stripe.com/REPLACE_ME",
+        "size": "L",
+        "stockLabel": "在庫あり"
+      },
+      {
+        "paymentLink": "https://buy.stripe.com/REPLACE_ME",
+        "size": "XL",
+        "stockLabel": "残りわずか"
+      }
+    ]
+  }
+]

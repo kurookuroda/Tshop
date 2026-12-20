@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <rect width="800" height="600" fill="#f0ece4"/>
+  <path d="M300 150 L200 190 L240 280 L290 260 L290 470 L510 470 L510 260 L560 280 L600 190 L500 150 C470 185 330 185 300 150 Z"
+        fill="#ffffff" stroke="#333333" stroke-width="6" stroke-linejoin="round"/>
+  <text x="400" y="345" font-family="sans-serif" font-size="42" font-weight="bold" fill="#333333" text-anchor="middle">SAMPLE</text>
+  <text x="400" y="545" font-family="sans-serif" font-size="24" fill="#888888" text-anchor="middle">商品写真の見本（本番は WebP で public/images/ へ）</text>
+</svg>

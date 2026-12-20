@@ -1,0 +1,43 @@
+{
+  "id": "vol-01",
+  "pages": {
+    "1": [
+      {
+        "layout": "lead",
+        "product": "sample-tee-01",
+        "type": "product"
+      },
+      {
+        "article": "hello-ghost",
+        "layout": "column",
+        "type": "article"
+      },
+      {
+        "layout": "column",
+        "product": "sample-tee-02",
+        "type": "product"
+      },
+      {
+        "article": "second-post",
+        "layout": "small",
+        "type": "article"
+      },
+      {
+        "layout": "half-page",
+        "type": "ad"
+      },
+      {
+        "type": "index"
+      }
+    ],
+    "2": [
+      {
+        "article": "third-post",
+        "layout": "column",
+        "type": "article"
+      }
+    ]
+  },
+  "publishedAt": "2026-12-21",
+  "title": "Vol.1 サンプルドロップ"
+}
