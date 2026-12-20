@@ -1,0 +1,7 @@
+# Cloudflare Pages 用設定
+# ビルドは NITRO_PRESET=cloudflare-pages npm run build、出力は dist/
+name = "tshop"
+compatibility_date = "2026-08-27"
+# Webhook の署名検証が node:crypto を使うため必要
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"

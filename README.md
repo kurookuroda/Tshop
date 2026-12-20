@@ -155,6 +155,31 @@ ID は小文字英数字とハイフンの slug（`vol-01`、`2026-winter` な�
 商品数が少ないうちはこの手作業で回る。
 「売り切れ管理が痛くなった」時点が、Shopify（案B）へ移る合図。
 
+## Cloudflare Pages へデプロイする
+
+Vercel の代わりに Cloudflare Pages でも公開できる（無料枠で商用利用可）。
+
+1. Cloudflare アカウントを作り、Workers & Pages から GitHub リポジトリをつなぐ
+2. ビルド設定: ビルドコマンド `npm run build`、出力ディレクトリ `dist`
+3. 環境変数を設定する
+   - `NITRO_PRESET=cloudflare-pages`（必須。これでサーバー部分が Cloudflare 用に変換される）
+   - `MOCKUP=true`（モックアップ公開の間。本販売では外す）
+   - `SITE_NAME`（店名）
+   - `GHOST_WEBHOOK_SECRET`（本番必須。適当な長いランダム文字列）
+   - Ghost を使うときは `GHOST_URL` と `GHOST_CONTENT_API_KEY` も
+4. 互換フラグ `nodejs_compat` は `wrangler.toml` に設定済み
+   （Webhook の署名検証が `node:crypto` を使うため必要）
+5. デプロイ後、トップ・商品ページ・`/thanks` が表示されるか確認する
+
+注意:
+
+- ISR は Vercel の仕組みなので Cloudflare では効かない。ドロップページは
+  Cache-Control ヘッダーによる CDN キャッシュが代わりになる
+- Webhook のキャッシュ破棄は Cloudflare ではさらに当てにできない
+  （保存先が実行環境ごとのメモリ）。反映はキャッシュ切れと再デプロイに頼る
+- 手元で確認する場合: `MOCKUP=true NITRO_PRESET=cloudflare-pages npm run build`
+  のあと `npx wrangler pages dev dist` でプレビューできる
+
 ## 既知の制約
 
 - **カートが無い**ので、複数点買うと送料が点数分かかる。対策は、セット商品のリンクを別に作るか、同梱分の送料を後で返金するか。複数点購入が増えてきたら案Bへ移る合図のひとつ
