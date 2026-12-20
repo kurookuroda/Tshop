@@ -11,11 +11,13 @@ let runtimeConfigValue = {
 }
 
 vi.mock('#imports', () => ({
-  useStorage: () => ({
-    removeItem: mockRemoveItem,
-    getKeys: mockGetKeys
-  }),
   useRuntimeConfig: () => runtimeConfigValue
+}))
+
+// cache.ts は Nitro 自動インポートのグローバル useStorage を使う
+vi.stubGlobal('useStorage', () => ({
+  removeItem: mockRemoveItem,
+  getKeys: mockGetKeys
 }))
 
 vi.mock('../../lib/ghostClient', () => ({

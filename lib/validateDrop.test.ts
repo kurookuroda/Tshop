@@ -166,3 +166,54 @@ describe('validateDrop: product アイテムとドロップID', () => {
     expect(() => validateDrop(drop, 'Vol_01!')).toThrow(/must match/)
   })
 })
+
+describe('validateDrop: publishedAt の形式と実在', () => {
+  it.each([
+    '2027-1-5',
+    '2027/01/05',
+    '20270105',
+    '2027-01-05T00:00:00Z',
+    '2027-02-30',
+    '2027-13-01',
+    '2027-00-10',
+    '2027-04-31',
+    '2023-02-29'
+  ])('%s を弾く', (publishedAt) => {
+    const drop = { ...baseValid, publishedAt }
+    expect(() => validateDrop(drop, '2026-08')).toThrow(
+      /Drop\.publishedAt must be a real date in YYYY-MM-DD format/
+    )
+  })
+
+  it.each(['2026-08-27', '2024-02-29', '2999-12-31'])(
+    '%s を受け付ける(未来日付も仕様として許可)',
+    (publishedAt) => {
+      const drop = { ...baseValid, publishedAt }
+      expect(() => validateDrop(drop, '2026-08')).not.toThrow()
+    }
+  )
+})
+
+describe('validateDrop: 記事 slug の文字種', () => {
+  it.each(['a,b', 'a[b]', 'a:b', "a'b", 'a b', 'a+b'])(
+    '不正な記事 slug %j を弾く',
+    (article) => {
+      const drop = {
+        ...baseValid,
+        pages: { '1': [{ type: 'article', article, layout: 'lead' }] }
+      }
+      expect(() => validateDrop(drop, '2026-08')).toThrow(/invalid article slug/)
+    }
+  )
+
+  it.each(['hello-ghost', '日本語スラッグ', 'a_b-1'])(
+    '正しい記事 slug %j を受け付ける',
+    (article) => {
+      const drop = {
+        ...baseValid,
+        pages: { '1': [{ type: 'article', article, layout: 'lead' }] }
+      }
+      expect(() => validateDrop(drop, '2026-08')).not.toThrow()
+    }
+  )
+})

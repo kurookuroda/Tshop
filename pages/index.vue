@@ -24,13 +24,14 @@ const latestPages = computed(() => {
     .map(([pageNum, items]) => ({ pageNum, items }))
 })
 
-useHead({ title: 'Tシャツ屋（仮）' })
+const siteName = useRuntimeConfig().public.siteName
+useHead({ title: siteName })
 </script>
 
 <template>
   <div class="home">
     <header class="shop-header">
-      <h1>Tシャツ屋（仮）</h1>
+      <h1>{{ siteName }}</h1>
       <nav class="shop-nav">
         <NuxtLink to="/shipping">送料・返品</NuxtLink>
         <NuxtLink to="/legal">特定商取引法に基づく表示</NuxtLink>

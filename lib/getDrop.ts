@@ -32,12 +32,26 @@ export function loadDrop(
   return validateDrop(data.drops[dropId], dropId)
 }
 
-/** 全ドロップの一覧。publishedAt の新しい順(最新が先頭) */
+/**
+ * 全ドロップの一覧。publishedAt の新しい順(最新が先頭)。
+ * 検証に失敗したドロップは警告を出して一覧から外す。
+ * 1件の書き間違いでトップ全体を500にしないため。
+ * そのドロップを直接開いた場合は loadDrop/getDrop がエラーにする。
+ */
 export function listDrops(data: ShopData = bundledShopData): DropMeta[] {
-  const metas: DropMeta[] = Object.keys(data.drops).map((id) => {
-    const drop = loadDrop(id, data)
-    return { id: drop.id, title: drop.title, publishedAt: drop.publishedAt }
-  })
+  const metas: DropMeta[] = []
+  for (const id of Object.keys(data.drops)) {
+    try {
+      const drop = loadDrop(id, data)
+      metas.push({ id: drop.id, title: drop.title, publishedAt: drop.publishedAt })
+    } catch (err) {
+      console.warn(
+        `[WARN] Drop "${id}" failed validation and was skipped from the list: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      )
+    }
+  }
   return metas.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
 }
 

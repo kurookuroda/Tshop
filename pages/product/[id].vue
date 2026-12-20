@@ -16,8 +16,9 @@ if (error.value) {
   })
 }
 
+const siteName = useRuntimeConfig().public.siteName
 useHead(() => ({
-  title: product.value ? `${product.value.name} | Tシャツ屋（仮）` : 'Tシャツ屋（仮）'
+  title: product.value ? `${product.value.name} | ${siteName}` : siteName
 }))
 </script>
 
@@ -44,7 +45,7 @@ useHead(() => ({
                 v-if="size.paymentLink"
                 :href="size.paymentLink"
                 class="buy-button"
-                rel="noopener"
+                rel="noopener noreferrer"
               >
                 購入する
               </a>

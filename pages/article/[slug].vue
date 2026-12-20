@@ -15,8 +15,9 @@ if (error.value) {
   })
 }
 
+const siteName = useRuntimeConfig().public.siteName
 useHead(() => ({
-  title: article.value ? `${article.value.title} | Tシャツ屋（仮）` : 'Tシャツ屋（仮）'
+  title: article.value ? `${article.value.title} | ${siteName}` : siteName
 }))
 </script>
 

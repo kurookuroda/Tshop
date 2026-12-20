@@ -1,4 +1,5 @@
-import { useStorage } from '#imports'
+// useStorage は Nitro のサーバー側自動インポート(グローバル)を使う。
+// '#imports' はアプリ側の自動インポート用で、型が合わない
 
 /**
  * ISRキャッシュを無効化するユーティリティ

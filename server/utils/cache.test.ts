@@ -6,9 +6,8 @@ const mockStorage = {
   getKeys: vi.fn()
 }
 
-vi.mock('#imports', () => ({
-  useStorage: () => mockStorage
-}))
+// cache.ts は Nitro 自動インポートのグローバル useStorage を使う
+vi.stubGlobal('useStorage', () => mockStorage)
 
 describe('cache', () => {
   beforeEach(() => {

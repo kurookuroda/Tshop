@@ -20,8 +20,9 @@ const sortedPages = computed(() => {
     .map(([pageNum, items]) => ({ pageNum, items }))
 })
 
+const siteName = useRuntimeConfig().public.siteName
 useHead(() => ({
-  title: drop.value ? `${drop.value.title} | Tシャツ屋（仮）` : 'Tシャツ屋（仮）'
+  title: drop.value ? `${drop.value.title} | ${siteName}` : siteName
 }))
 </script>
 

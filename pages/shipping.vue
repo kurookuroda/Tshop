@@ -1,5 +1,6 @@
 <script setup lang="ts">
-useHead({ title: '送料・返品 | Tシャツ屋（仮）'})
+const siteName = useRuntimeConfig().public.siteName
+useHead({ title: `送料・返品 | ${siteName}` })
 </script>
 
 <template>

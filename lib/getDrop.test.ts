@@ -452,3 +452,51 @@ describe('ビルド時取り込みデータ(既定値)', () => {
     warn.mockRestore()
   })
 })
+
+describe('listDrops / getLatestDrop: 壊れたドロップの隔離', () => {
+  it('検証に失敗したドロップは警告して一覧から外し、他は残る', async () => {
+    writeDrop('vol-01', {
+      id: 'vol-01', title: 'Vol.1', publishedAt: '2026-01-01', pages: {}
+    })
+    writeDrop('broken', {
+      id: 'broken', title: '壊れた号', publishedAt: '2027-1-5', pages: {}
+    })
+    writeDrop('vol-02', {
+      id: 'vol-02', title: 'Vol.2', publishedAt: '2026-06-01', pages: {}
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const metas = listDrops(data)
+    expect(metas.map((m) => m.id)).toEqual(['vol-02', 'vol-01'])
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Drop "broken" failed validation')
+    )
+
+    // 最新取得も壊れたドロップに引きずられない
+    const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
+    const latest = await getLatestDrop(ghost, data)
+    expect(latest?.id).toBe('vol-02')
+    warn.mockRestore()
+  })
+
+  it('壊れたドロップを直接開くとエラーになる', async () => {
+    writeDrop('broken', {
+      id: 'broken', title: '壊れた号', publishedAt: '2027-02-30', pages: {}
+    })
+    expect(() => loadDrop('broken', data)).toThrow(DropValidationError)
+    const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
+    await expect(getDrop('broken', ghost, data)).rejects.toThrow(
+      DropValidationError
+    )
+  })
+
+  it('全部壊れていれば一覧は空で、最新は null', async () => {
+    writeDrop('broken', {
+      id: 'broken', title: '壊れた号', publishedAt: 'not-a-date', pages: {}
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(listDrops(data)).toEqual([])
+    const ghost: GhostClient = { getPostsBySlugs: vi.fn(async () => []) }
+    await expect(getLatestDrop(ghost, data)).resolves.toBeNull()
+    warn.mockRestore()
+  })
+})
