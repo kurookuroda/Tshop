@@ -5,3 +5,11 @@ compatibility_date = "2026-08-27"
 # Webhook の署名検証が node:crypto を使うため必要
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "dist"
+
+# wrangler.toml があると、Cloudflare Pages はこのファイルを正本として読むため、
+# 管理画面で入れた環境変数はビルドに届かない。値はここに書く。
+# 本販売を始めるときは MOCKUP の行を消すこと（REPLACE_ME ガードが戻る）。
+[vars]
+SITE_NAME = "Tシャツ屋"
+MOCKUP = "true"
+NITRO_PRESET = "cloudflare-pages"
